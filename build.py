@@ -22,7 +22,8 @@ TESTFLIGHT_URL = ""               # public beta link; empty because the beta clo
 MIN_IOS = "17"                    # from the App Store listing ("Requires iOS 17.0 or later")
 COUNTRIES = "the United States, the United Kingdom and Canada"   # where the app is offered
 SUPPORT_EMAIL = "support@getrapidrecall.com"
-BUTTONDOWN_USER = "rapidrecall"   # Buttondown newsletter username
+BUTTONDOWN_USER = ""              # Buttondown newsletter username. Empty = no sign-up box on the site.
+                                  # (No Buttondown account exists as of Dec 2026; set the username here once one does.)
 PLAUSIBLE = True                  # cookieless analytics (prod only)
 YEAR = "2026"
 # ----------------------------------------
@@ -55,6 +56,8 @@ elif BETA:
                 '        <a class="btn btn-ghost" href="#beta">How the beta works</a>\n'
                 '        <span class="soon">Free beta through Apple\'s TestFlight app · App Store launch coming soon</span>')
 else:
+    if not BUTTONDOWN_USER:
+        sys.exit('"Coming soon" mode needs BUTTONDOWN_USER: its main button leads to the sign-up box.')
     CTA_HERO = ('<a class="btn" href="#updates">Get launch updates</a>\n'
                 '        <span class="soon">Coming soon to the App Store</span>')
 
@@ -149,6 +152,17 @@ SIGNUP = f'''<form class="signup-form" id="signup" action="https://buttondown.co
       <input type="hidden" name="tag" value="website">
       <p class="form-msg" id="signup-msg" role="status" aria-live="polite"></p>
     </form>'''
+
+# The newsletter band only appears when there is an account to receive the sign-ups.
+SIGNUP_SECTION = f'''<section class="band signup" id="updates" aria-labelledby="signup-title">
+  <div class="wrap">
+    <div class="stack">
+      <h2 id="signup-title">Get study tips and updates</h2>
+      <p class="muted">Practical study techniques, new exams as we add them, and what's new in RapidRecall AI. Unsubscribe anytime.</p>
+    </div>
+    {SIGNUP}
+  </div>
+</section>''' if BUTTONDOWN_USER else ""
 
 SCRIPT = f'''<script>
 (function () {{
@@ -262,7 +276,7 @@ def head(meta, css, is_home):
 
 
 def fill(body):
-    return (body.replace("{{CTA_HERO}}", CTA_HERO).replace("{{SIGNUP_FORM}}", SIGNUP)
+    return (body.replace("{{CTA_HERO}}", CTA_HERO).replace("{{SIGNUP_SECTION}}", SIGNUP_SECTION)
                 .replace("{{HERO_FLAG}}", HERO_FLAG).replace("{{CTA_PRICING}}", CTA_PRICING)
                 .replace("{{BETA_SECTION}}", BETA_SECTION).replace("{{BETA_FAQ}}", BETA_FAQ)
                 .replace("{{LAUNCH_SECTION}}", LAUNCH_SECTION)
