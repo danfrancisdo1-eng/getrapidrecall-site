@@ -1,11 +1,12 @@
 <!--META
 title: RapidRecall AI — AI study coach for certification exams and classes
-description: Practice in short sets built from your own material. An AI coach brings back every question you miss until it sticks. For certification exams and college classes. Free to try on iPhone.
+description: Short practice sets built from your own material, with an AI coach that brings back every question you miss until it sticks. Now on the App Store for iPhone. Free to try.
 path: /
 -->
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap">
     <div class="hero-copy">
+      {{HERO_FLAG}}
       <p class="eyebrow">AI study coach for iPhone</p>
       <h1 id="hero-title">Never miss the same question <span class="hl">twice</span>.</h1>
       <p class="lede">Short practice sets for your certification exam or your classes, with an AI coach that brings back every question you miss until it sticks.</p>
@@ -174,7 +175,8 @@ path: /
         </ul>
       </article>
     </div>
-    <p class="price-foot">Prices in US dollars. Purchases are made through your Apple ID. Premium renews automatically until you cancel; Exam Pass does not renew.</p>
+    {{CTA_PRICING}}
+    <p class="price-foot">Prices in US dollars; in other countries the App Store shows the price in your local currency. Purchases are made through your Apple ID. Premium renews automatically until you cancel; Exam Pass does not renew.</p>
   </div>
 </section>
 
@@ -185,7 +187,7 @@ path: /
       <h2 id="faq-title">Questions people ask</h2>
     </div>
     <div class="faq">
-      <details>
+      {{LAUNCH_FAQ_HOME}}<details>
         <summary>What does RapidRecall AI cost?</summary>
         <div class="answer">
           <p>It's free to download. Students can try one college course free for a week, and certification learners get 50 free practice questions. Premium, for your classes, is $12.99 a month or $79.99 a year. Exam Pass, for a certification exam, is a single $29.99 payment for 60 days of access and never renews.</p>
@@ -222,13 +224,13 @@ path: /
   </div>
 </section>
 
-{{BETA_SECTION}}
+{{BETA_SECTION}}{{LAUNCH_SECTION}}
 
 <section class="band signup" id="updates" aria-labelledby="signup-title">
   <div class="wrap">
     <div class="stack">
-      <h2 id="signup-title">Get study tips and launch updates</h2>
-      <p class="muted">Practical study techniques, new exams as we add them, and a note when RapidRecall AI launches. Unsubscribe anytime.</p>
+      <h2 id="signup-title">Get study tips and updates</h2>
+      <p class="muted">Practical study techniques, new exams as we add them, and what's new in RapidRecall AI. Unsubscribe anytime.</p>
     </div>
     {{SIGNUP_FORM}}
   </div>

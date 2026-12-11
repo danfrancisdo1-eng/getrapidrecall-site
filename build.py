@@ -7,8 +7,9 @@
 Production refuses to build while any class="tbd" placeholder remains (items Dan must confirm).
 Pass --allow-tbd to override.
 
-Launch switch: set APP_STORE_ID once Apple approves the app. While it is empty the site runs in
-"coming soon" mode (no App Store badge, no Smart App Banner, signup is the main call to action).
+Launch switch: APP_STORE_ID. Set = launch mode (App Store badge, Smart App Banner, launch
+announcement, download section). Empty = beta mode if TESTFLIGHT_URL is set, else "coming soon".
+The app went live on the App Store on Nov 26, 2026 and the TestFlight beta closed with it.
 """
 import html, json, re, shutil, sys
 from pathlib import Path
@@ -16,8 +17,10 @@ from pathlib import Path
 # ---------------- Config ----------------
 SITE = "https://getrapidrecall.com"
 DOMAIN = "getrapidrecall.com"
-APP_STORE_ID = ""                 # e.g. "6740000000" from App Store Connect > App Information > Apple ID
-TESTFLIGHT_URL = "https://testflight.apple.com/join/1Rx2KdWn"               # public beta link, e.g. "https://testflight.apple.com/join/AbCd1234"
+APP_STORE_ID = "6822512202"       # App Store Connect > App Information > Apple ID (live since Nov 26, 2026)
+TESTFLIGHT_URL = ""               # public beta link; empty because the beta closed at launch
+MIN_IOS = "17"                    # from the App Store listing ("Requires iOS 17.0 or later")
+COUNTRIES = "the United States, the United Kingdom and Canada"   # where the app is offered
 SUPPORT_EMAIL = "support@getrapidrecall.com"
 BUTTONDOWN_USER = "rapidrecall"   # Buttondown newsletter username
 PLAUSIBLE = True                  # cookieless analytics (prod only)
@@ -40,8 +43,13 @@ APP_URL = f"https://apps.apple.com/app/id{APP_STORE_ID or '0000000000'}"
 BADGE = (f'<a class="badge-link" href="{APP_URL}" aria-label="Download RapidRecall AI on the App Store">'
          f'<img src="/assets/app-store-badge.svg" alt="Download on the App Store" width="144" height="48"></a>')
 
+DEVICE_NOTE = f"Free to download · iPhone · iOS {MIN_IOS} or later"
+# Apple's identity guidelines allow one App Store badge per layout: the badge is the hero call to
+# action, and every other download link is a plain text button.
+DOWNLOAD_BTN = f'<a class="btn" href="{APP_URL}">Download on the App Store</a>'
+
 if LAUNCHED:
-    CTA_HERO = BADGE + '\n        <span class="cta-note">Free to download · iPhone</span>'
+    CTA_HERO = BADGE + f'\n        <span class="cta-note">{DEVICE_NOTE}</span>'
 elif BETA:
     CTA_HERO = (f'<a class="btn" href="{TF_LINK}">Join the iPhone beta</a>\n'
                 '        <a class="btn btn-ghost" href="#beta">How the beta works</a>\n'
@@ -49,6 +57,16 @@ elif BETA:
 else:
     CTA_HERO = ('<a class="btn" href="#updates">Get launch updates</a>\n'
                 '        <span class="soon">Coming soon to the App Store</span>')
+
+# Launch announcement chip above the hero headline
+HERO_FLAG = '<p class="flag"><span class="flag-tag">New</span> Now on the App Store</p>' if LAUNCHED else ""
+
+NAV_CTA = f'\n      <a class="btn btn-sm nav-cta" href="{APP_URL}">Get the app</a>' if LAUNCHED else ""
+
+CTA_PRICING = (f'''<div class="cta-row price-cta">
+      {DOWNLOAD_BTN}
+      <span class="cta-note">Free to download. Try it before you pay.</span>
+    </div>''' if LAUNCHED else "")
 
 TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664"
 BETA_SECTION = f'''<section class="band beta" id="beta" aria-labelledby="beta-title">
@@ -71,6 +89,51 @@ BETA_SECTION = f'''<section class="band beta" id="beta" aria-labelledby="beta-ti
 BETA_FAQ = f'''<h3>How do I join the beta?</h3>
       <p>Install Apple's free <a href="{TESTFLIGHT_APP}">TestFlight app</a>, then open <a href="{TF_LINK}">our beta invite</a> on your iPhone and tap Accept, then Install. Beta builds expire after 90 days; TestFlight will offer the newest build automatically.</p>
       ''' if BETA else ""
+
+# ---- Launch mode: download section, note for former beta testers, FAQ entries ----
+WHERE_ANSWER = (f'RapidRecall AI is on the <a href="{APP_URL}">App Store</a> for iPhone and needs iOS {MIN_IOS} or later. '
+                f"It's free to download, and it's available in {COUNTRIES}.")
+TESTER_ANSWER = ("The TestFlight beta has ended. Download RapidRecall AI from the App Store, then sign in with the same "
+                 "Apple, Google or email account you used in the beta to pick up your courses. Purchases made in the beta "
+                 f"were free test purchases, so they don't carry over. If anything is missing, email {MAILTO}.")
+
+LAUNCH_SECTION = f'''<section class="band launch" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <div class="launch-grid">
+      <div class="stack">
+        <p class="eyebrow">Now available</p>
+        <h2 id="download-title">RapidRecall AI is on the <span class="hl">App Store</span></h2>
+        <p class="muted measure">The beta is over and the app is out. Download it free on your iPhone, add a class or a certification exam, and start practicing.</p>
+        <div class="cta-row">
+          {DOWNLOAD_BTN}
+          <span class="cta-note">{DEVICE_NOTE}</span>
+        </div>
+      </div>
+      <figure class="qr">
+        <img src="/assets/app-store-qr.svg" width="168" height="168" loading="lazy" alt="QR code that opens RapidRecall AI on the App Store">
+        <figcaption>On a computer? Point your iPhone camera at this code.</figcaption>
+      </figure>
+    </div>
+    <aside class="callout tester-note" id="beta" aria-labelledby="tester-title">
+      <h3 id="tester-title">Were you a beta tester?</h3>
+      <p>Thank you for testing. {TESTER_ANSWER}</p>
+    </aside>
+  </div>
+</section>''' if LAUNCHED else ""
+
+LAUNCH_FAQ_HOME = f'''<details>
+        <summary>Where can I get RapidRecall AI?</summary>
+        <div class="answer">
+          <p>{WHERE_ANSWER}</p>
+        </div>
+      </details>
+      ''' if LAUNCHED else ""
+
+LAUNCH_FAQ_SUPPORT = f'''<h3>Where can I get RapidRecall AI?</h3>
+      <p>{WHERE_ANSWER}</p>
+      <h3>I was a beta tester. What do I do now?</h3>
+      <p>{TESTER_ANSWER}</p>
+      ''' if LAUNCHED else ""
 
 MAILTO = f'<a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>'
 EMAIL_BLOCK = (f'<div class="email-line"><code id="support-email">{SUPPORT_EMAIL}</code>'
@@ -123,7 +186,7 @@ HEADER = f'''<a class="skip" href="#main">Skip to content</a>
       <a class="nav-wide" href="/#how">How it works</a>
       <a href="/#pricing">Pricing</a>
       <a class="nav-wide" href="/#faq">FAQ</a>
-      <a href="/support">Support</a>
+      <a href="/support">Support</a>{NAV_CTA}
     </nav>
   </div>
 </header>'''
@@ -136,7 +199,7 @@ FOOTER = f'''<footer class="site-footer">
         <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a>{MAILTO}
       </nav>
     </div>
-    <p class="fine">RapidRecall AI is an independent study tool and is not affiliated with, endorsed by, or sponsored by Google or NVIDIA. Certification names are trademarks of their respective owners and are used only to describe exam content. Practice questions are not actual exam questions. Apple, the Apple logo, iPhone, and App Store are trademarks of Apple Inc.</p>
+    <p class="fine">RapidRecall AI is an independent study tool and is not affiliated with, endorsed by, or sponsored by Google or NVIDIA. Certification names are trademarks of their respective owners and are used only to describe exam content. Practice questions are not actual exam questions. Apple, the Apple logo, and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc.</p>
     <p class="fine">© {YEAR} Daniel Francis. RapidRecall AI. All rights reserved.</p>
   </div>
 </footer>'''
@@ -161,7 +224,7 @@ def jsonld():
         ],
     }
     if APP_STORE_ID:
-        data["downloadUrl"] = APP_URL
+        data["downloadUrl"] = data["installUrl"] = APP_URL
     return '<script type="application/ld+json">' + json.dumps(data, separators=(",", ":")) + "</script>"
 
 
@@ -200,7 +263,10 @@ def head(meta, css, is_home):
 
 def fill(body):
     return (body.replace("{{CTA_HERO}}", CTA_HERO).replace("{{SIGNUP_FORM}}", SIGNUP)
+                .replace("{{HERO_FLAG}}", HERO_FLAG).replace("{{CTA_PRICING}}", CTA_PRICING)
                 .replace("{{BETA_SECTION}}", BETA_SECTION).replace("{{BETA_FAQ}}", BETA_FAQ)
+                .replace("{{LAUNCH_SECTION}}", LAUNCH_SECTION)
+                .replace("{{LAUNCH_FAQ_HOME}}", LAUNCH_FAQ_HOME).replace("{{LAUNCH_FAQ_SUPPORT}}", LAUNCH_FAQ_SUPPORT)
                 .replace("{{SUPPORT_EMAIL_TEXT}}", MAILTO).replace("{{SUPPORT_EMAIL_BLOCK}}", EMAIL_BLOCK))
 
 

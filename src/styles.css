@@ -118,8 +118,9 @@ p { margin: 0; }
 .nav { display: flex; gap: 22px; align-items: center; font-size: var(--step--1); }
 .nav a { color: var(--ink-2); text-decoration: none; font-weight: 550; }
 .nav a:hover { color: var(--ink); }
-.nav .nav-wide { display: none; }
-@media (min-width: 760px) { .nav .nav-wide { display: inline; } }
+.nav .nav-wide, .nav .nav-cta { display: none; }
+@media (min-width: 760px) { .nav .nav-wide { display: inline; } .nav .nav-cta { display: inline-flex; } }
+.nav a.btn, .nav a.btn:hover { color: var(--btn-ink); }
 
 /* ---------- Hero ---------- */
 .hero { padding-block: clamp(24px, 5vw, 64px) clamp(56px, 8vw, 96px); }
@@ -138,6 +139,7 @@ p { margin: 0; }
   background: var(--btn-bg); color: var(--btn-ink); font: 650 1rem/1 var(--body); text-decoration: none; cursor: pointer;
 }
 .btn:hover { opacity: 0.9; }
+.btn-sm { min-height: 40px; padding: 0 16px; border-radius: 10px; font-size: 0.95rem; }
 .btn-ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
 .beta-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: b; }
 .beta-steps li { counter-increment: b; position: relative; padding: 16px 18px 16px 58px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink-2); }
@@ -235,6 +237,28 @@ p { margin: 0; }
 .faq details[open] summary::after { content: "\2212"; }
 .faq .answer { padding: 0 0 22px; display: grid; gap: 12px; color: var(--ink-2); max-width: 64ch; }
 .faq .answer ol, .faq .answer ul { margin: 0; padding-left: 1.25em; display: grid; gap: 4px; }
+
+/* ---------- Launch: announcement chip, download section ---------- */
+.flag {
+  justify-self: start; display: inline-flex; align-items: center; gap: 10px; padding: 5px 14px 5px 5px;
+  border-radius: 99px; background: var(--surface); border: 1px solid var(--line);
+  font: 650 var(--step--1)/1.2 var(--body); color: var(--ink);
+}
+.flag-tag { font: 700 11px/1 var(--body); letter-spacing: 0.06em; text-transform: uppercase; background: var(--hi); color: #0f1726; padding: 6px 9px; border-radius: 99px; }
+.price-cta { margin-top: 28px; padding-top: 0; }
+.launch-grid { display: grid; gap: 32px; align-items: center; }
+.launch-grid > * { min-width: 0; }
+/* The QR code is for people reading on a computer; on a phone the button is the way in. */
+.qr { display: none; margin: 0; }
+@media (min-width: 880px) {
+  .launch-grid { grid-template-columns: 1fr auto; gap: 64px; }
+  .qr { display: grid; gap: 12px; justify-items: center; text-align: center; width: 200px; }
+}
+.qr img { width: 168px; height: 168px; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+.qr figcaption { font-size: var(--step--1); line-height: 1.4; color: var(--ink-2); }
+.tester-note { margin-top: clamp(32px, 5vw, 48px); max-width: 760px; }
+.tester-note h3 { font-size: 1.08rem; }
+.tester-note p { color: var(--ink-2); }
 
 /* ---------- Signup ---------- */
 .signup { background: var(--surface); }
