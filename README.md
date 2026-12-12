@@ -22,7 +22,7 @@ admin screen here.
 - No secret: the site is published without articles and without the "Blog" link.
 - HeyCatch unreachable or the key rejected: nothing is published, so the live site stays as it is.
   Scheduled runs only leave a warning; a push or manual run fails with the reason.
-- New or edited articles show up within about 5 to 15 minutes (GitHub's scheduler can run late).
+- New or edited articles show up within about 10 to 20 minutes (GitHub's scheduler can run late).
   To publish right away: Actions > Publish site > Run workflow.
 - Article HTML is sanitised before it goes on a page (`blog.py`): scripts, styles, iframes, images,
   event handlers and `javascript:` links are removed.
