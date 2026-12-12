@@ -81,11 +81,12 @@ def list_articles():
     if not API_KEY.startswith("hck_lv_"):     # never send some other secret (such as the SDK key) in a URL
         raise BlogError("auth", "HEYCATCH_API_KEY is not a publishable key: it should start with hck_lv_ "
                                 "(the project's SDK key will not work).")
-    found, seen, offset, total = [], set(), 0, None
+    found, seen, offset, total, received = [], set(), 0, None, 0
     for _ in range(MAX_PAGES):
         page = _get("/articles", {"limit": PAGE_SIZE, "offset": offset})
         if not isinstance(page, dict) or not isinstance(page.get("articles"), list):
             raise BlogError("unavailable", "HeyCatch API sent an article list in an unexpected shape.")
+        received += len(page["articles"])
         for a in page["articles"]:
             slug = a.get("slug") if isinstance(a, dict) else None
             if not isinstance(slug, str) or not isinstance(a.get("title"), str) or not a["title"].strip():
@@ -100,6 +101,8 @@ def list_articles():
         offset += PAGE_SIZE
         if not page["articles"] or total is None or offset >= total:
             break
+    # One line in the build log, so "why is the blog empty?" can be answered from the run page.
+    print(f"Blog: HeyCatch reports total={total}, sent {received} article(s), {len(found)} usable.")
     found.sort(key=lambda a: a["title"].lower())
     found.sort(key=_published_sort_key, reverse=True)
     return found

@@ -477,7 +477,9 @@ def main():
             full = blog.get_article(a["slug"])
         except blog.BlogError as e:
             return blog_failed(e)
-        if full is not None:            # None: unpublished between the two requests
+        if full is None:                # unpublished between the two requests
+            print(f"Blog: HeyCatch has no article at {a['slug']!r} any more (404). Left out.")
+        else:
             title = full.get("title") if isinstance(full.get("title"), str) and full["title"].strip() else a["title"]
             posts.append({**a, **full, "slug": a["slug"], "title": title})
     has_blog = bool(posts)
@@ -514,7 +516,7 @@ def main():
 
     if not PREVIEW:
         # ---- Blog: /blog (index) and /blog/{slug} ----
-        index_meta = {"title": BLOG_TITLE, "description": BLOG_DESCRIPTION, "path": "/blog", "noindex": not has_blog}
+        index_meta = {"title": BLOG_TITLE, "description": BLOG_DESCRIPTION, "path": "/blog"}
         index_doc = document(index_meta, blog_index_body(posts), css)
         (OUT / "blog").mkdir()
         (OUT / "blog.html").write_text(index_doc)             # served at /blog
