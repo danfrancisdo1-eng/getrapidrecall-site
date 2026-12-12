@@ -17,7 +17,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "3-58/5 * * * *"   # every 5 minutes, the shortest interval GitHub offers (it often runs a little late)
+    - cron: "*/5 * * * *"      # every 5 minutes, the shortest interval GitHub offers (it often runs late)
   workflow_dispatch:
 
 permissions:

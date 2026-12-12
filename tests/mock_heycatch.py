@@ -107,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             want = unquote(u.path.rsplit("/", 1)[1])
             for a, full in items:
                 if want in (a["slug"], a["id"]):
-                    return self.send(200, full)
+                    return self.send(200, {"article": full})     # the real API wraps the article like this
         return self.send(404, {"error": "not found"})
 
 if __name__ == "__main__":
