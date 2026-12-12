@@ -1,0 +1,85 @@
+name: Publish site
+
+# Builds getrapidrecall.com (python3 build.py) and publishes it to GitHub Pages:
+#   - on every push to main, so site edits go live
+#   - every few minutes, so articles published in HeyCatch appear on /blog by themselves
+#   - on demand: Actions > Publish site > Run workflow
+#
+# One-time setup in this repository's settings:
+#   1. Settings > Pages > Build and deployment > Source: "GitHub Actions"
+#   2. Settings > Secrets and variables > Actions > New repository secret
+#        Name: HEYCATCH_API_KEY     Secret: the publishable hck_lv_... key from HeyCatch
+#
+# Scheduled runs publish only when something changed (and once a day regardless). If HeyCatch
+# cannot be read, nothing is published and the site that is already live stays up.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "3-58/5 * * * *"   # every 5 minutes, the shortest interval GitHub offers (it often runs a little late)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write               # only used to keep this schedule switched on (last step)
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      deploy: ${{ steps.site.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check how GitHub Pages is set up
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null || echo unknown)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = "legacy" ]; then
+            echo "::notice title=One setting left::GitHub Pages still publishes the old docs folder. In Settings > Pages, set Source to GitHub Actions and this workflow will publish the site, blog included."
+          fi
+
+      - name: Build the site
+        id: site
+        if: steps.pages.outputs.mode != 'legacy'
+        env:
+          HEYCATCH_API_KEY: ${{ secrets.HEYCATCH_API_KEY }}
+        run: python3 build.py ${{ github.event_name == 'schedule' && '--if-changed' || '--strict' }}
+
+      - name: Hand the built site to GitHub Pages
+        if: steps.site.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+      # GitHub switches off schedules in repositories with no activity for 60 days.
+      # Re-enabling the workflow counts as activity, so the blog keeps updating.
+      - name: Keep the schedule switched on
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/enable" || true

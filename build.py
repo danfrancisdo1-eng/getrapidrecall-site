@@ -2,7 +2,18 @@
 """Build getrapidrecall.com.
 
     python3 build.py              -> dist/     production site for GitHub Pages
-    python3 build.py --preview    -> preview/  review copy (launch mode, relative links, no analytics)
+    python3 build.py --preview    -> preview/  review copy (launch mode, relative links, no analytics, no blog)
+
+The site is published by .github/workflows/deploy.yml, which runs this script on every push and
+every few minutes, then deploys dist/ to GitHub Pages. dist/ is never committed.
+
+Blog (/blog and /blog/{slug}): articles are read from the HeyCatch API at build time (see blog.py).
+The key comes from the HEYCATCH_API_KEY environment variable, a GitHub Actions secret. Without a
+key the site builds with no articles and no "Blog" link. If HeyCatch cannot be read, nothing is
+published, so the site that is already live stays up.
+
+    --if-changed   do nothing when the live site already matches this build (used by the schedule)
+    --strict       exit with an error when the articles cannot be read (used for pushes and manual runs)
 
 Production refuses to build while any class="tbd" placeholder remains (items Dan must confirm).
 Pass --allow-tbd to override.
@@ -11,8 +22,11 @@ Launch switch: APP_STORE_ID. Set = launch mode (App Store badge, Smart App Banne
 announcement, download section). Empty = beta mode if TESTFLIGHT_URL is set, else "coming soon".
 The app went live on the App Store on Nov 26, 2026 and the TestFlight beta closed with it.
 """
-import html, json, re, shutil, sys
+import hashlib, html, json, os, re, shutil, sys, time, urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
+
+import blog
 
 # ---------------- Config ----------------
 SITE = "https://getrapidrecall.com"
@@ -32,7 +46,9 @@ ROOT = Path(__file__).parent
 SRC = ROOT / "src"
 PREVIEW = "--preview" in sys.argv
 ALLOW_TBD = "--allow-tbd" in sys.argv
-OUT = ROOT / ("preview" if PREVIEW else "docs")
+IF_CHANGED = "--if-changed" in sys.argv
+STRICT = "--strict" in sys.argv
+OUT = ROOT / ("preview" if PREVIEW else "dist")
 LAUNCHED = bool(APP_STORE_ID)
 TF_LINK = TESTFLIGHT_URL or ("https://testflight.apple.com/join/PREVIEW" if PREVIEW else "")
 BETA = bool(TF_LINK) and not LAUNCHED   # beta CTA shows until the App Store launch
@@ -199,7 +215,7 @@ HEADER = f'''<a class="skip" href="#main">Skip to content</a>
     <nav class="nav" aria-label="Main">
       <a class="nav-wide" href="/#how">How it works</a>
       <a href="/#pricing">Pricing</a>
-      <a class="nav-wide" href="/#faq">FAQ</a>
+      <a class="nav-wide" href="/#faq">FAQ</a>{{{{BLOG_NAV}}}}
       <a href="/support">Support</a>{NAV_CTA}
     </nav>
   </div>
@@ -210,7 +226,7 @@ FOOTER = f'''<footer class="site-footer">
     <div class="foot-top">
       <a class="brand" href="/" aria-label="RapidRecall AI home">{LOGO}<span>RapidRecall AI</span></a>
       <nav class="foot-links" aria-label="Footer">
-        <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a>{MAILTO}
+        {{{{BLOG_FOOT}}}}<a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a>{MAILTO}
       </nav>
     </div>
     <p class="fine">RapidRecall AI is an independent study tool and is not affiliated with, endorsed by, or sponsored by Google or NVIDIA. Certification names are trademarks of their respective owners and are used only to describe exam content. Practice questions are not actual exam questions. Apple, the Apple logo, and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc.</p>
@@ -244,10 +260,10 @@ def jsonld():
 
 def head(meta, css, is_home):
     url = SITE + ("/" if meta["path"] == "/" else meta["path"])
-    t, d = html.escape(meta["title"]), html.escape(meta["description"])
+    t, d = html.escape(meta["title"]), html.escape(meta.get("description", ""))
     parts = [
         f"<title>{t}</title>",
-        f'<meta name="description" content="{d}">',
+        f'<meta name="description" content="{d}">' if d else "",
         f'<link rel="canonical" href="{url}">',
         '<meta name="theme-color" content="#f4f6f9" media="(prefers-color-scheme: light)">',
         '<meta name="theme-color" content="#0b1320" media="(prefers-color-scheme: dark)">',
@@ -256,23 +272,24 @@ def head(meta, css, is_home):
         f'<meta property="og:image" content="{SITE}/assets/og.png">',
         '<meta property="og:image:width" content="1200">',
         '<meta property="og:image:height" content="630">',
-        '<meta property="og:type" content="website">',
+        f'<meta property="og:type" content="{meta.get("og_type", "website")}">',
         '<meta property="og:site_name" content="RapidRecall AI">',
         f'<meta property="og:title" content="{t}">',
-        f'<meta property="og:description" content="{d}">',
+        f'<meta property="og:description" content="{d}">' if d else "",
         f'<meta property="og:url" content="{url}">',
         '<meta name="twitter:card" content="summary_large_image">',
     ]
+    parts += meta.get("head_extra", [])
     if APP_STORE_ID and not PREVIEW:
         parts.append(f'<meta name="apple-itunes-app" content="app-id={APP_STORE_ID}">')  # Smart App Banner
-    if meta["path"] == "/404":
+    if meta["path"] == "/404" or meta.get("noindex"):
         parts.append('<meta name="robots" content="noindex">')
     if is_home:
         parts.append(jsonld())
     if PLAUSIBLE and not PREVIEW:
         parts.append(f'<script defer data-domain="{DOMAIN}" src="https://plausible.io/js/script.js"></script>')
     parts.append(f"<style>{css}</style>")
-    return "\n".join(parts)
+    return "\n".join(p for p in parts if p)
 
 
 def fill(body):
@@ -305,7 +322,169 @@ def minify_css(css):
     return css.replace(";}", "}").strip()
 
 
+# ---------------- Blog pages (articles come from HeyCatch; see blog.py) ----------------
+BLOG_TITLE = "Blog — RapidRecall AI"
+BLOG_DESCRIPTION = ("Articles on studying, memory and exam prep from RapidRecall AI, "
+                    "the AI study coach for iPhone.")
+
+
+def blog_index_body(posts):
+    if posts:
+        rows = "\n".join(
+            f'        <li class="post-row">\n'
+            f'          <h2 class="post-title"><a href="/blog/{html.escape(a["slug"])}"{blog.lang_attrs(a)}>{html.escape(a["title"].strip(), quote=False)}</a></h2>\n'
+            f'          <p class="post-meta">{blog.meta_line(a)}</p>\n'
+            f'        </li>' for a in posts)
+        listing = f'<ul class="post-list">\n{rows}\n      </ul>'
+    else:
+        listing = ('<p class="muted">No articles yet. Check back soon.</p>\n'
+                   '      <p><a class="btn" href="/">Go to the home page</a></p>')
+    return f"""<article class="doc">
+  <div class="wrap">
+    <header class="doc-head">
+      <p class="eyebrow">Blog</p>
+      <h1 class="doc-title">The RapidRecall AI blog</h1>
+      <p class="muted">Articles on studying, memory and exam prep.</p>
+    </header>
+    <div class="doc-body blog-index">
+      {listing}
+    </div>
+  </div>
+</article>"""
+
+
+def blog_post_body(a):
+    attrs = blog.lang_attrs(a)
+    site_lang = ' lang="en" dir="ltr"' if attrs else ""      # the site's own words stay English
+    meta = blog.meta_line(a)
+    cta = f"""
+    <aside class="callout post-cta" aria-labelledby="rr-cta"{site_lang}>
+      <h2 id="rr-cta">Turn your notes into practice questions</h2>
+      <p class="muted">RapidRecall AI builds short practice sets from your own material and brings back every question you miss until it sticks.</p>
+      <div class="cta-row">
+        {DOWNLOAD_BTN}
+        <span class="cta-note">{DEVICE_NOTE}</span>
+      </div>
+    </aside>""" if LAUNCHED else ""
+    return f"""<article class="doc post"{attrs}>
+  <div class="wrap">
+    <header class="doc-head post-head">
+      <p class="eyebrow"{site_lang}><a href="/blog">Blog</a></p>
+      <h1 class="post-h1">{html.escape(a["title"].strip(), quote=False)}</h1>
+      {f'<p class="post-meta"{site_lang}>{meta}</p>' if meta else ""}
+    </header>
+    <div class="doc-body prose">
+{blog.render_content(a["content_html"], a["title"])}
+    </div>{cta}
+    <p class="post-back"{site_lang}><a href="/blog"><span aria-hidden="true">←</span> All articles</a></p>
+  </div>
+</article>"""
+
+
+def blog_post_meta(a):
+    path = f"/blog/{a['slug']}"
+    extra = []
+    desc = a.get("meta_description") if isinstance(a.get("meta_description"), str) else ""
+    if desc.strip():
+        extra.append(f'<meta name="twitter:description" content="{html.escape(desc.strip())}">')
+    for prop, key in (("article:published_time", "published_at"), ("article:modified_time", "updated_at")):
+        if isinstance(a.get(key), str) and a[key].strip():
+            extra.append(f'<meta property="{prop}" content="{html.escape(a[key].strip())}">')
+    ld = blog.jsonld_script(a, SITE + path)
+    if ld:
+        extra.append(ld)
+    return {"title": a["title"].strip(), "description": desc.strip(), "path": path,
+            "og_type": "article", "head_extra": extra}
+
+
+def document(meta, body, css, is_home=False):
+    return ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+            '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
+            f"{head(meta, css, is_home)}\n</head>\n<body>\n"
+            f'{HEADER}\n<main id="main">\n{body}\n</main>\n{FOOTER}\n{SCRIPT}\n</body>\n</html>\n')
+
+
+# ---------------- Scheduled builds: only publish when something changed ----------------
+def gh_output(**pairs):
+    """Tell the GitHub Actions workflow whether there is something to deploy."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a") as f:
+            f.writelines(f"{k}={v}\n" for k, v in pairs.items())
+
+
+def gh_summary(text):
+    """A line on the workflow run's summary page."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(text + "\n")
+
+
+def fingerprint(blog_state, articles):
+    """Changes when the site's source, the article list, or the (UTC) day changes."""
+    h = hashlib.sha256()
+    for f in [ROOT / "build.py", ROOT / "blog.py"] + sorted(x for x in SRC.rglob("*") if x.is_file()):
+        h.update(f.relative_to(ROOT).as_posix().encode() + b"\0" + f.read_bytes() + b"\0")
+    data = {"source": h.hexdigest(), "day": datetime.now(timezone.utc).date().isoformat(),
+            "blog": blog_state, "articles": blog.list_signature(articles)}
+    return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def live_fingerprint():
+    try:
+        req = urllib.request.Request(f"{SITE}/build.txt?t={int(time.time())}",
+                                     headers={"User-Agent": "getrapidrecall-site-build", "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=15) as res:
+            return res.read(200).decode("ascii", "replace").strip()
+    except Exception:
+        return None     # nothing published yet, or the site could not be read: build
+
+
+def blog_failed(err):
+    """The articles could not be read. Publish nothing, so the site that is already live stays up."""
+    hint = (" Fix the HEYCATCH_API_KEY secret, or delete it to publish the site without the blog."
+            if err.kind == "auth" else " The next scheduled run will try again.")
+    print(f"::{'error' if STRICT else 'warning'} title=Blog not updated::{err}{hint} Nothing was published.")
+    gh_output(deploy="false")
+    gh_summary(f"**Nothing was published.** {err}{hint}")
+    if STRICT:
+        sys.exit(1)
+
+
 def main():
+    global HEADER, FOOTER
+    # ---- Articles (production only) ----
+    articles, blog_state = [], "preview"
+    if not PREVIEW:
+        if not blog.API_KEY:
+            blog_state = "no-key"
+            print("Blog: HEYCATCH_API_KEY is not set. Building the site without articles.")
+        else:
+            try:
+                articles = blog.list_articles()
+                blog_state = "ok"
+            except blog.BlogError as e:
+                return blog_failed(e)
+        fp = fingerprint(blog_state, articles)
+        if IF_CHANGED and live_fingerprint() == fp:
+            print("No changes since the last deployment. Nothing to publish.")
+            return gh_output(deploy="false")
+
+    posts = []
+    for a in articles:
+        try:
+            full = blog.get_article(a["slug"])
+        except blog.BlogError as e:
+            return blog_failed(e)
+        if full is not None:            # None: unpublished between the two requests
+            title = full.get("title") if isinstance(full.get("title"), str) and full["title"].strip() else a["title"]
+            posts.append({**a, **full, "slug": a["slug"], "title": title})
+    has_blog = bool(posts)
+    # The "Blog" link appears only when there is something to read; /blog itself always exists.
+    HEADER = HEADER.replace("{{BLOG_NAV}}", '\n      <a class="nav-blog" href="/blog">Blog</a>' if has_blog else "")
+    FOOTER = FOOTER.replace("{{BLOG_FOOT}}", '<a href="/blog">Blog</a>' if has_blog else "")
+
     css = minify_css((SRC / "styles.css").read_text())
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -322,37 +501,55 @@ def main():
         tbd_report += [(name, re.sub("<[^>]+>", "", t)) for t in tbds]
         if not PREVIEW and ALLOW_TBD:
             body = body.replace(' class="tbd"', "").replace('class="tbd"', "")
-        main_html = f'{HEADER}\n<main id="main">\n{body}\n</main>\n{FOOTER}\n{SCRIPT}'
         if PREVIEW and name == "index":
             # Artifact page: the publisher supplies doctype/head/body
             doc = (f"<title>RapidRecall AI</title>\n"
                    f'<meta name="claude:viewport-fit-sides" content="cover">\n'
-                   f"<style>{css}</style>\n{main_html}\n")
+                   f'<style>{css}</style>\n{HEADER}\n<main id="main">\n{body}\n</main>\n{FOOTER}\n{SCRIPT}\n')
         else:
-            doc = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-                   '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
-                   f"{head(meta, css, name == 'index')}\n</head>\n<body>\n{main_html}\n</body>\n</html>\n")
+            doc = document(meta, body, css, name == "index")
         if PREVIEW:
             doc = preview_links(doc, name)
         (OUT / f"{name}.html").write_text(doc)
 
     if not PREVIEW:
+        # ---- Blog: /blog (index) and /blog/{slug} ----
+        index_meta = {"title": BLOG_TITLE, "description": BLOG_DESCRIPTION, "path": "/blog", "noindex": not has_blog}
+        index_doc = document(index_meta, blog_index_body(posts), css)
+        (OUT / "blog").mkdir()
+        (OUT / "blog.html").write_text(index_doc)             # served at /blog
+        (OUT / "blog" / "index.html").write_text(index_doc)   # served at /blog/
+        for a in posts:
+            (OUT / "blog" / f"{a['slug']}.html").write_text(document(blog_post_meta(a), blog_post_body(a), css))
+
         (OUT / "CNAME").write_text(DOMAIN + "\n")
         (OUT / ".nojekyll").write_text("")
         (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")
-        urls = ["/", "/privacy", "/terms", "/support"]
+        urls = [("/", None), ("/privacy", None), ("/terms", None), ("/support", None)]
+        if has_blog:
+            days = [d for d in map(blog.updated_day, posts) if d]
+            urls.append(("/blog", max(days) if days else None))
+            urls += [(f"/blog/{a['slug']}", blog.updated_day(a)) for a in posts]
         (OUT / "sitemap.xml").write_text(
             '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-            + "".join(f"  <url><loc>{SITE}{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+            + "".join(f"  <url><loc>{SITE}{u}</loc>{f'<lastmod>{d.isoformat()}</lastmod>' if d else ''}</url>\n"
+                      for u, d in urls) + "</urlset>\n")
+        (OUT / "build.txt").write_text(fp + "\n")
 
-    print(f"Built {OUT.name}/  (mode: {'launch' if LAUNCHED else 'beta' if BETA else 'coming soon'})")
+    print(f"Built {OUT.name}/  (mode: {'launch' if LAUNCHED else 'beta' if BETA else 'coming soon'}"
+          + ("" if PREVIEW else f"; blog: {len(posts)} article{'s' if len(posts) != 1 else ''}") + ")")
     if tbd_report:
         print(f"\n{len(tbd_report)} items still to confirm:")
         for n, t in tbd_report:
             print(f"  [{n}] {t}")
         if not PREVIEW and not ALLOW_TBD:
             shutil.rmtree(OUT)
+            gh_output(deploy="false")
             sys.exit("\nProduction build stopped: confirm the items above (or pass --allow-tbd).")
+    if not PREVIEW:
+        gh_output(deploy="true")
+        gh_summary(f"Site built with {len(posts)} blog article{'s' if len(posts) != 1 else ''}"
+                   + (" (no HEYCATCH_API_KEY secret yet, so the blog is empty)." if blog_state == "no-key" else "."))
 
 
 if __name__ == "__main__":

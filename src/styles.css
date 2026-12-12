@@ -118,7 +118,8 @@ p { margin: 0; }
 .nav { display: flex; gap: 22px; align-items: center; font-size: var(--step--1); }
 .nav a { color: var(--ink-2); text-decoration: none; font-weight: 550; }
 .nav a:hover { color: var(--ink); }
-.nav .nav-wide, .nav .nav-cta { display: none; }
+.nav .nav-wide, .nav .nav-cta, .nav .nav-blog { display: none; }
+@media (min-width: 480px) { .nav .nav-blog { display: inline; } }  /* no room beside the logo on a phone; the footer has the link */
 @media (min-width: 760px) { .nav .nav-wide { display: inline; } .nav .nav-cta { display: inline-flex; } }
 .nav a.btn, .nav a.btn:hover { color: var(--btn-ink); }
 
@@ -301,3 +302,67 @@ p { margin: 0; }
 .doc-title { font-size: var(--step-2); }
 .faq-more { margin-top: 24px; }
 .toc { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: var(--step--1); }
+
+/* ---------- Blog (articles come from HeyCatch; see blog.py) ---------- */
+/* Index: one row per article. The whole row is the link; hovering a title marks it with the highlighter. */
+.doc-body .post-list { list-style: none; margin: 0; padding: 0; display: block; }
+.post-row { position: relative; display: grid; gap: 8px; padding-block: 22px; border-bottom: 1px solid var(--line); }
+.post-row:first-child { padding-top: 0; }
+.post-title { font-size: var(--step-1); line-height: 1.25; margin: 0; }
+.doc-body .post-title { font-size: var(--step-1); margin-top: 0; }
+.post-title a { color: var(--ink); text-decoration: none; padding-inline: 0.06em; margin-inline: -0.06em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.post-title a::after { content: ""; position: absolute; inset: 0; }
+.post-row:hover .post-title a, .post-title a:focus-visible {
+  background: linear-gradient(transparent 52%, var(--hi-mark) 52%, var(--hi-mark) 90%, transparent 90%);
+}
+.post-meta { font-size: var(--step--1); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.doc-body .post-meta { color: var(--ink-2); }
+
+/* Article */
+.post-head .eyebrow a { color: inherit; text-decoration: none; }
+.post-head .eyebrow a:hover { color: var(--ink); text-decoration: underline; }
+.post-h1 { font-size: clamp(1.85rem, 1.3rem + 2.6vw, 2.75rem); letter-spacing: -0.02em; line-height: 1.1; }
+.prose { line-height: 1.7; overflow-wrap: break-word; }
+.prose > * { min-width: 0; }
+.prose h2, .prose h3 { scroll-margin-top: 20px; }
+.prose ul, .prose ol { padding-left: 0; padding-inline-start: 1.3em; }
+.prose blockquote { margin: 0; padding-block: 2px; padding-inline-start: 18px; border-inline-start: 3px solid var(--accent); color: var(--ink-2); display: grid; gap: 12px; }
+.prose blockquote p { color: inherit; }
+.prose code, .prose kbd { font: 0.9em/1.4 var(--mono); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.1em 0.35em; }
+.prose pre { margin: 0; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; font: 0.9rem/1.55 var(--mono); }
+.prose pre code { background: none; border: 0; padding: 0; font: inherit; }
+.prose hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+.prose mark { background: var(--hi-mark); color: inherit; padding-inline: 0.1em; }
+.prose dl { margin: 0; display: grid; gap: 6px; }
+.prose dt { font-weight: 700; }
+.prose dd { margin: 0; color: var(--ink-2); }
+.table-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.prose table { border-collapse: collapse; width: 100%; font-size: 0.97rem; line-height: 1.5; }
+.prose caption { caption-side: bottom; padding: 10px 14px; font-size: var(--step--1); color: var(--ink-2); text-align: start; }
+.prose th, .prose td { padding: 11px 14px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); min-width: 7.5em; }
+.prose thead th { font: 700 var(--step--1)/1.3 var(--body); color: var(--ink-2); }
+.prose tbody tr:last-child > * { border-bottom: 0; }
+
+/* Key takeaways: the part a student would highlight */
+.takeaways { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; display: grid; gap: 12px; }
+.prose .takeaways h2 {
+  margin-top: 0; font-size: 1.15rem; justify-self: start; padding-inline: 0.08em; margin-inline: -0.08em;
+  background: linear-gradient(transparent 52%, var(--hi-mark) 52%, var(--hi-mark) 90%, transparent 90%);
+}
+
+/* Table of contents */
+.post-toc { display: grid; gap: 6px; padding-block: 18px 12px; border-block: 1px solid var(--line); }
+.prose .post-toc h2 { margin: 0; font: 600 var(--step--1)/1.3 var(--body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
+.prose .post-toc ol { list-style: none; padding: 0; gap: 0; counter-reset: toc; }
+.post-toc li { counter-increment: toc; }
+.post-toc a { display: grid; grid-template-columns: 2.2em 1fr; align-items: baseline; padding-block: 10px; text-decoration: none; line-height: 1.4; }
+.post-toc a::before { content: counter(toc, decimal-leading-zero); font: 600 0.8rem/1 var(--mono); color: var(--ink-2); }
+.post-toc a:hover { text-decoration: underline; }
+.prose > .post-toc:first-child { border-top: 0; padding-top: 0; }  /* the header's rule is already right above it */
+
+/* After the article */
+.post-cta { margin-top: 44px; gap: 12px; }
+.post-cta h2 { font-size: 1.25rem; }
+.post-back { margin-top: 28px; font-size: var(--step--1); }
+.post-back a { color: var(--ink-2); text-decoration: none; font-weight: 550; display: inline-block; padding-block: 10px; }
+.post-back a:hover { color: var(--ink); }
