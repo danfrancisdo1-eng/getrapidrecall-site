@@ -37,7 +37,7 @@ jobs:
     outputs:
       deploy: ${{ steps.site.outputs.deploy }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check how GitHub Pages is set up
         id: pages
