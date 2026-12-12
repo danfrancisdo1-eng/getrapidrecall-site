@@ -113,8 +113,16 @@ def get_article(slug):
     a = _get("/articles/" + urllib.parse.quote(slug, safe=""), allow_404=True)
     if a is None:
         return None
+    for _ in range(2):                     # the article may arrive wrapped: {"article": {...}} or {"data": {...}}
+        if isinstance(a, dict) and not isinstance(a.get("content_html"), str):
+            inner = next((a[k] for k in ("article", "data", "result") if isinstance(a.get(k), dict)), None)
+            if inner is None:
+                break
+            a = inner
     if not isinstance(a, dict) or not isinstance(a.get("content_html"), str):
-        raise BlogError("unavailable", f"HeyCatch API sent article {slug!r} in an unexpected shape.")
+        shape = ({k: type(v).__name__ for k, v in a.items()} if isinstance(a, dict) else type(a).__name__)
+        raise BlogError("unavailable", f"HeyCatch API sent article {slug!r} in an unexpected shape "
+                                       f"(field names and types only: {shape}).")
     return a
 
 
